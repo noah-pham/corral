@@ -1,0 +1,50 @@
+# Installs the released Corral on Macs that have never had it, the way the website says to, and
+# checks that it opens, stays open and finds a dev server running in a worktree.
+name: Clean Mac
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: Install
+        run: |
+          sw_vers; uname -m
+          curl -fsSL https://corral.noahpham.me/install | bash
+      - name: Start a dev server in a worktree
+        run: |
+          mkdir ~/shop && cd ~/shop && git init -qb main
+          git -c user.name=Test -c user.email=test@example.com commit -q --allow-empty -m "Start"
+          git worktree add -q ../saved-cart -b saved-cart
+          cd ../saved-cart && nohup python3 -m http.server 5173 >/dev/null 2>&1 &
+          sleep 3
+      - name: Check
+        run: |
+          pgrep -x Corral
+          corral=/Applications/Corral.app/Contents/Helpers/corral
+          "$corral" | tee found.txt
+          grep -q saved-cart found.txt
+          grep -q ":5173" found.txt
+          "$corral" disk
+          sleep 30
+          pgrep -x Corral
+          ps -o %cpu=,rss= -p "$(pgrep -x Corral)"
+          if ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i corral; then exit 1; fi
+      - name: Screenshot
+        if: always()
+        run: screencapture -x screen.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: screen.png
+          if-no-files-found: ignore
