@@ -7,6 +7,8 @@ import CorralUI
 @MainActor
 final class StatusItemController: NSObject {
     let item: NSStatusItem
+    /// Corral has never been in this menu bar before: it's just been installed.
+    let isNew: Bool
     private let onClick: () -> Void
     private let menu: () -> NSMenu
     private var lastKey = ""
@@ -16,9 +18,8 @@ final class StatusItemController: NSObject {
         // The first time, ask for the right end of the app items instead (offset from the
         // screen's right edge); after that macOS remembers wherever the user ⌘-drags it.
         let positionKey = "NSStatusItem Preferred Position corral"
-        if UserDefaults.standard.object(forKey: positionKey) == nil {
-            UserDefaults.standard.set(0, forKey: positionKey)
-        }
+        isNew = UserDefaults.standard.object(forKey: positionKey) == nil
+        if isNew { UserDefaults.standard.set(0, forKey: positionKey) }
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = "corral"
         self.onClick = onClick

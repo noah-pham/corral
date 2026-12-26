@@ -65,7 +65,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watchSettings()
         store.start()
         if CommandLine.arguments.contains("--settings") { return settingsWindow.show() }
-        if CommandLine.arguments.contains("--open") || store.demo {
+        // The first time, the panel opens by itself, so nobody has to go looking for the icon.
+        if statusItem.isNew || CommandLine.arguments.contains("--open") || store.demo {
             // Give the menu bar a moment to place the icon before deciding where the panel goes.
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(600))
