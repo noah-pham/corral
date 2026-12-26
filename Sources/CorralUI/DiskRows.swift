@@ -31,7 +31,6 @@ struct DiskListView: View {
             } else if !model.query.isEmpty, list.entries.isEmpty {
                 EmptyLine(text: "Nothing matches “\(model.query)”")
             } else {
-                if list.total == 0 { EmptyLine(text: "No idle worktrees") }
                 Windowed(entries: list.entries, offsets: list.offsets, model: model, start: model.listReturn) { model.listTop = $0 } row: { entry in
                     line(entry)
                 }

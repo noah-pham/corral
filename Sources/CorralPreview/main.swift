@@ -239,6 +239,7 @@ MainActor.assumeIsolated {
     render("panel-hidden-icon", scheme: .light) { model in model.hidesIcon = true }
     render("panel-looking", scheme: .dark) { model in model.snapshot = .empty }
     render("panel-empty", scheme: .dark) { model in model.snapshot.checkouts = [] }
+    render("panel-empty-light", scheme: .light) { model in model.snapshot.checkouts = [] }
     render("panel-others", scheme: .dark) { model in
         model.expanded = ["shared", "hibernated"]
         model.hibernated = PreviewData.hibernated(now: now)

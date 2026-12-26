@@ -55,8 +55,8 @@ func runChecks() -> Int32 {
     do {
         let model = fresh()
         var skies: [String: Double] = [:]
-        func look(_ name: String) {
-            for isDark in [true, false] { skies["\(name), \(isDark ? "dark" : "light")"] = model.headerContrast(isDark: isDark) }
+        func look(_ name: String, over other: PanelModel? = nil) {
+            for isDark in [true, false] { skies["\(name), \(isDark ? "dark" : "light")"] = (other ?? model).headerContrast(isDark: isDark) }
         }
         model.volume = VolumeSpace(available: 61 << 30, total: 994 << 30, device: 1)
         look("night")
@@ -78,10 +78,25 @@ func runChecks() -> Int32 {
         model.snapshot = Snapshot.empty
         model.snapshot.takenAt = now
         look("dusk")
+        // With nothing to list the range is nearer, at every hour it can be.
+        let bare = fresh(DiskReport(worktrees: []))
+        bare.volume = VolumeSpace(available: 61 << 30, total: 994 << 30, device: 1)
+        look("near night over Disk", over: bare)
+        bare.toast = Toast(message: "Moved 1 worktree to the Trash", action: .putBack([]))
+        look("near sunrise", over: bare)
+        bare.tab = .memory
+        bare.snapshot = PreviewData.snapshot(now: now)
+        bare.snapshot.checkouts = []
+        look("near dusk", over: bare)
+        bare.toast = Toast(message: "Put 1 agent to sleep", action: .wake([]))
+        look("near night", over: bare)
+        bare.toast = nil
+        bare.snapshot.system.pressure = .critical
+        look("near red", over: bare)
         for (name, contrast) in skies.sorted(by: { $0.key < $1.key }) {
             t.expect(contrast >= 4.5, "words are easy to read over \(name): \((contrast * 10).rounded() / 10)")
         }
-        t.equal(skies.count, 16, "every sky was looked at")
+        t.equal(skies.count, 26, "every sky was looked at")
         t.expect(PanelModel.buttonContrast >= 4.5, "words are easy to read on the main button: \((PanelModel.buttonContrast * 10).rounded() / 10)")
     }
 

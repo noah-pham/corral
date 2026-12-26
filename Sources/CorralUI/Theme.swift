@@ -186,6 +186,13 @@ public enum Motion {
             removal: AnyTransition.opacity.animation(.easeOut(duration: 0.08))
         )
     }
+    /// What there is to say once a list is empty: it waits until the rows it follows are gone.
+    static var remark: AnyTransition {
+        .asymmetric(
+            insertion: AnyTransition.opacity.animation(.easeOut(duration: 0.2).delay(0.16)),
+            removal: AnyTransition.opacity.animation(.easeOut(duration: 0.08))
+        )
+    }
     /// A page takes another's place: it fades in from its side, and the old one goes at once.
     /// Each starts at its own top, so fading one out would show it jump there first.
     static func page(from edge: HorizontalEdge) -> AnyTransition {

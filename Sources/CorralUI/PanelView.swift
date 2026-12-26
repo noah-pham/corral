@@ -30,7 +30,7 @@ struct PanelBody: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HeaderView(model: model)
+            HeaderView(model: model, tab: model.tab)
             if model.tab == .disk, model.showsTools {
                 DiskTools(model: model).transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
@@ -62,7 +62,7 @@ struct PanelBody: View {
 
     @ViewBuilder private var list: some View {
         if model.scrolls {
-            let limit = model.maxListHeight - (model.tab == .disk && model.showsTools ? DiskTools.height : 0)
+            let limit = model.maxListHeight - (model.tab == .disk && model.showsTools ? DiskTools.height : 0) - (model.nothing == nil ? 0 : HeaderView.range)
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     pages.environment(\.folds, folds).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
@@ -147,14 +147,13 @@ struct MemoryPage: View {
                 if model.snapshot.takenAt == .distantPast {
                     SkeletonRows()
                 } else {
-                    if all.isEmpty { EmptyLine(text: "Nothing is running in a worktree") }
                     // One list, so a row keeps its place and state when it moves between the two,
                     // as a smaller one does when it's opened.
                     ForEach(showsAll ? primary + smaller : primary) { WorktreeRow(checkout: $0, model: model).id($0.id) }
                     if !smaller.isEmpty {
                         ShowMore(count: smaller.count, open: showsAll) { withAnimation(Motion.layout) { model.toggleCap(PanelModel.worktrees) } }
                     }
-                    OtherRows(model: model).padding(.top, 14)
+                    OtherRows(model: model).padding(.top, all.isEmpty ? 0 : 14)
                 }
             }
             .padding(.vertical, 6)
@@ -164,10 +163,18 @@ struct MemoryPage: View {
 
 // MARK: Header
 
-/// The wordmark, the tabs and Corral's own menu, over the one number each tab is about.
+/// The wordmark, the tabs and Corral's own menu, over the one number each tab is about. With
+/// nothing to list, it says so, under a sky that takes the list's place.
 struct HeaderView: View {
+    /// How much taller it is then.
+    static let range: CGFloat = 150
+
     @Environment(\.palette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
     let model: PanelModel
+    /// The model has it too. But when something else changes just before the tab does, SwiftUI can
+    /// miss that here, and the header went on being about the other tab.
+    let tab: PanelTab
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -187,14 +194,24 @@ struct HeaderView: View {
                     Text(aside.text).font(Typeface.body.monospacedDigit()).foregroundStyle(aside.isWarning ? palette.mango : palette.text2).lineLimit(1).help(aside.help)
                 }
             }
+            if let nothing = model.nothing {
+                Text(nothing.text)
+                    .font(Typeface.unit)
+                    .foregroundStyle(palette.text)
+                    .help(nothing.help)
+                    // With Increase Contrast on there's no sky to leave room for.
+                    .frame(height: contrast == .increased ? 40 : Self.range - 8, alignment: .bottomLeading)
+                    .transition(Motion.remark)
+            }
         }
         .padding(.horizontal, Metrics.inset)
         .padding(.top, 14)
         .padding(.bottom, 6)
-        .background(alignment: .topLeading) { SkyView(sky: Sky(hour: model.hour, words: words), isPicture: !model.scrolls, isShown: model.isShown) }
+        .background(alignment: .topLeading) { SkyView(sky: Sky(hour: model.hour, words: words, isNear: model.nothing != nil), isPicture: !model.scrolls, isShown: model.isShown) }
     }
 
-    /// Where the words beside the figure are, for the sky to leave them room.
+    /// Where the words over the sky are, for it to leave them room: beside the figure, and under
+    /// a near range.
     var words: [CGRect] {
         // To the next few points, so a digit more or less doesn't move the light.
         let steady = { (width: CGFloat) in (width / 8).rounded(.up) * 8 }
@@ -206,7 +223,15 @@ struct HeaderView: View {
             let width = steady(Typeface.width(aside.text, .monospacedDigitSystemFont(ofSize: 12.5, weight: .regular)))
             words.append(CGRect(x: Metrics.panelWidth - Metrics.inset - width, y: 78, width: width, height: 16))
         }
+        if let nothing = model.nothing {
+            words.append(CGRect(x: Metrics.inset, y: 232, width: steady(Typeface.width(nothing.text, .systemFont(ofSize: 15))), height: 18))
+        }
         return words
+    }
+
+    /// What colour each of them is.
+    func colors(_ palette: Palette) -> [Color] {
+        [palette.text2] + (aside.map { [$0.isWarning ? palette.mango : palette.text2] } ?? []) + (model.nothing == nil ? [] : [palette.text])
     }
 
     /// "15.2 GB in worktrees", "10.4 GB in idle worktrees", "3.8 GB selected". It rolls from one
@@ -219,7 +244,7 @@ struct HeaderView: View {
                 .font(Typeface.figure)
                 .tracking(-1)
                 .foregroundStyle(palette.text)
-                .contentTransition(model.tab == .memory || model.rollsFigure ? .numericText(value: Double(bytes ?? 0)) : .identity)
+                .contentTransition(tab == .memory || model.rollsFigure ? .numericText(value: Double(bytes ?? 0)) : .identity)
                 .padding(.leading, -Typeface.figureBearing(parts[0]))
                 .opacity(bytes == nil ? 0 : 1)
                 .overlay(alignment: .leading) {
@@ -236,7 +261,7 @@ struct HeaderView: View {
 
     /// The figure and what it's of. No bytes until Corral knows.
     private var fact: (bytes: UInt64?, text: String, of: String) {
-        if model.tab == .memory {
+        if tab == .memory {
             let snapshot = model.snapshot
             if snapshot.takenAt == .distantPast { return (nil, "0 GB", "") }
             // With nothing in a worktree, how full the Mac's memory is.
@@ -258,7 +283,7 @@ struct HeaderView: View {
     }
 
     private var about: String {
-        if model.tab == .memory {
+        if tab == .memory {
             return model.snapshot.system.summary.map { "On this Mac: " + $0 } ?? ""
         }
         if isDiskEmpty { return "" }
@@ -268,7 +293,7 @@ struct HeaderView: View {
     /// What to know beside it: that memory is short, that a review leaves files behind, or how much
     /// room the disk has left.
     var aside: (text: String, isWarning: Bool, help: String)? {
-        if model.tab == .memory { return model.snapshot.system.pressure.label.map { ($0, true, "") } }
+        if tab == .memory { return model.snapshot.system.pressure.label.map { ($0, true, "") } }
         if let review = model.review, model.cleaning == nil, review.height > model.maxListHeight, let unsaved = DiskText.unsaved(review) {
             // The rows say it too, but in a long list they may be out of sight.
             return (unsaved, true, "Large files that git ignores. They stay in the Trash until you empty it.")
