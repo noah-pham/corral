@@ -1,0 +1,40 @@
+# Saves how many times Corral has been downloaded to downloads.csv on the `stats` branch, once a
+# day. GitHub only keeps the running total. Nothing comes from the app or the people using it.
+name: Downloads
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: downloads
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: stats
+      - name: Record
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          today=$(date -u +%F)
+          counts=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | .tag_name as $tag | .assets[] | select(.name | endswith(".dmg")) | "\($tag) \(.download_count)"')
+          [ -n "$counts" ]
+          total=$(awk '{ sum += $2 } END { print sum }' <<< "$counts")
+          versions=$(awk '{ printf "%s%s: %s", (NR > 1 ? "; " : ""), $1, $2 }' <<< "$counts")
+          # Run twice in a day, the second takes the first one's place.
+          grep -v "^$today," downloads.csv > before.csv
+          last=$(tail -n 1 before.csv | cut -d, -f2)
+          { cat before.csv; echo "$today,$total,$((total - last)),$versions"; } > downloads.csv
+          rm before.csv
+          tail -n 1 downloads.csv
+          git add downloads.csv
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "$today: $total downloads"
+          git push -q

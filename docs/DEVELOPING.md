@@ -94,6 +94,8 @@ Teaching Corral a new harness takes an entry in `Classifier.agentRole`, plus a s
 
 The README's Download link always points at the newest release, and running copies of Corral notice it within a day.
 
+Download counts are saved once a day to [downloads.csv](https://github.com/noah-pham/corral/blob/stats/downloads.csv) on the `stats` branch, by `.github/workflows/downloads.yml`.
+
 Builds are ad-hoc signed. To sign with a Developer ID instead, set `CORRAL_SIGN_IDENTITY="Developer ID Application: …"` before releasing.
 
 ## Managing Corral on many Macs
