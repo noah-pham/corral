@@ -46,7 +46,7 @@ cat >> "$notes" <<EOF
 Paste this into Terminal. macOS won't stop Corral the first time it opens, because no browser downloaded it:
 
 \`\`\`bash
-curl -fsSL https://raw.githubusercontent.com/$repo/main/scripts/install.sh | bash
+curl -fsSL https://corral.noahpham.me/install | bash
 \`\`\`
 
 Or download **Corral-$version.dmg** below, drag **Corral** onto **Applications** and open it. Corral isn't notarized by Apple, so macOS stops it once: click **Done**, then **System Settings → Privacy & Security → Open Anyway**.

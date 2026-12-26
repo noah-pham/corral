@@ -13,7 +13,7 @@ It's free and open source. See it in action at [corral.noahpham.me](https://corr
 You need macOS 14 or later. Paste this into Terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/noah-pham/corral/main/scripts/install.sh | bash
+curl -fsSL https://corral.noahpham.me/install | bash
 ```
 
 The script checks the download against its published fingerprint, then puts Corral in Applications. You can [read it](scripts/install.sh) first.
