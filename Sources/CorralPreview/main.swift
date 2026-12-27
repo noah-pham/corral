@@ -261,6 +261,8 @@ MainActor.assumeIsolated {
                     let server = model.snapshot.checkouts[index].groups.firstIndex { $0.bucket == .stacks }!
                     model.snapshot.checkouts[index].groups[server].bucket = .leaked
                     model.snapshot.checkouts[index].groups[server].isOrphaned = true
+                    model.snapshot.checkouts[index].groups[server].title = "react-router dev :5174"
+                    model.snapshot.checkouts[index].groups[server].ports = [5174, 24678, 9229]
                     model.snapshot.checkouts[index].groups[server].inUse = "“Dark mode colors” is open in the same worktree."
                 default: break
                 }

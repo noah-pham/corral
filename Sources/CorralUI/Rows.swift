@@ -266,7 +266,8 @@ struct GroupItem: View {
             HStack(spacing: 8) {
                 if group.inUse != nil { Text("May be in use") }
                 if group.isLeaked, saysLeaked { Text("Leaked").foregroundStyle(palette.coral) }
-                ForEach(group.ports.prefix(3), id: \.self) { port in
+                // Its name needs the room when there's this much to say. The tooltip has every port.
+                ForEach(group.ports.prefix(group.inUse == nil ? 3 : 1), id: \.self) { port in
                     PortLink(port: port) { model.actions.open("http://localhost:\(port)") }
                 }
             }
