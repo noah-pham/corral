@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.4
 
 - **An empty list is a view of the range.** When nothing runs in a worktree, or no worktree is idle, the sky at the top opens up to fill the space where the list would be.
 - **The top of the panel always follows the tab you're on.** Switching tabs while a Stop button waited for its second click could leave the other tab's number and sky up there.
