@@ -464,7 +464,7 @@ func runChecks() -> Int32 {
         model.snapshot = snapshot
         let before = model.leakedServers.count
         let place = snapshot.checkouts.firstIndex { !model.leakedOnly($0).isEmpty }!
-        snapshot.checkouts[place].groups[0].inUse = "Google Chrome is connected to it."
+        snapshot.checkouts[place].groups[0].inUse = InUse("Google Chrome is connected to it.", isCertain: true)
         model.snapshot = snapshot
         t.expect(model.leakedOnly(snapshot.checkouts[place]).isEmpty, "its row doesn't offer Stop")
         t.equal(model.leakedServers.count, before - 1, "and the footer leaves it out")

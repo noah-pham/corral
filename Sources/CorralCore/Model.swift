@@ -195,6 +195,21 @@ public struct Proc: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// Why a server that outlived whatever started it isn't called leaked.
+public struct InUse: Codable, Sendable, Hashable {
+    /// As a sentence: "Google Chrome is connected to it."
+    public var reason: String
+    /// Something is connected to it. Otherwise it's a guess.
+    public var isCertain: Bool
+
+    public init(_ reason: String, isCertain: Bool) {
+        self.reason = reason
+        self.isCertain = isCertain
+    }
+
+    public var label: String { isCertain ? "In use" : "May be in use" }
+}
+
 /// A process tree folded into one row: a dev stack, a build server, an agent session.
 public struct ProcessGroup: Codable, Sendable, Hashable, Identifiable {
     public var id: String
@@ -208,8 +223,8 @@ public struct ProcessGroup: Codable, Sendable, Hashable, Identifiable {
     public var agent: Agent?
     /// The parent that started this tree has exited and nothing will clean it up.
     public var isOrphaned: Bool
-    /// Why a leaked server may still be in use, as a sentence. Nil when nothing says it is.
-    public var inUse: String?
+    /// What says a leaked server is still in use. Nil when nothing does.
+    public var inUse: InUse?
     public var startedAt: Date
     /// A process group that contains exactly these processes, so it can be signalled as one.
     public var signalGroup: Int32?
@@ -220,7 +235,7 @@ public struct ProcessGroup: Codable, Sendable, Hashable, Identifiable {
     public init(
         id: String, bucket: Bucket, title: String, detail: String? = nil, memory: UInt64,
         processes: [Proc], rootPID: Int32, cwd: String? = nil, agent: Agent? = nil,
-        isOrphaned: Bool = false, inUse: String? = nil, startedAt: Date, signalGroup: Int32? = nil, ports: [Int] = []
+        isOrphaned: Bool = false, inUse: InUse? = nil, startedAt: Date, signalGroup: Int32? = nil, ports: [Int] = []
     ) {
         self.id = id
         self.bucket = bucket

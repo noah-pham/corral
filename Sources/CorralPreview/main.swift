@@ -255,7 +255,7 @@ MainActor.assumeIsolated {
             for index in model.snapshot.checkouts.indices {
                 switch model.snapshot.checkouts[index].name {
                 case "landing-page":
-                    model.snapshot.checkouts[index].groups[0].inUse = "Google Chrome is connected to it."
+                    model.snapshot.checkouts[index].groups[0].inUse = InUse("Google Chrome is connected to it.", isCertain: true)
                 case "dark-mode":
                     model.expanded = [model.snapshot.checkouts[index].id]
                     let server = model.snapshot.checkouts[index].groups.firstIndex { $0.bucket == .stacks }!
@@ -263,7 +263,7 @@ MainActor.assumeIsolated {
                     model.snapshot.checkouts[index].groups[server].isOrphaned = true
                     model.snapshot.checkouts[index].groups[server].title = "react-router dev :5174"
                     model.snapshot.checkouts[index].groups[server].ports = [5174, 24678, 9229]
-                    model.snapshot.checkouts[index].groups[server].inUse = "“Dark mode colors” is open in the same worktree."
+                    model.snapshot.checkouts[index].groups[server].inUse = InUse("“Dark mode colors” was active in the same worktree in the last hour.", isCertain: false)
                 default: break
                 }
             }

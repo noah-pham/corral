@@ -28,7 +28,7 @@ When there's a new version, you can install it from the panel.
 
 Click the menu bar icon or press **⌃⌥⌘M**. The worktree using the most memory is at the top. Open it to see its dev servers, builds and agents, and click a port to open it in your browser. If the sky in the panel turns red, your Mac is short on memory.
 
-Dev servers often keep running after you close the terminal or agent that started them. Corral marks those as leaked, and you can stop them all from the bottom of the panel. If another agent is open in the same worktree, or something like a browser is connected to the server, it says **May be in use** instead, and only stops when you stop it by hand.
+Dev servers often keep running after you close the terminal or agent that started them. Corral marks those as leaked, and you can stop them all from the bottom of the panel. If something like a browser is connected to one, it says **In use** instead. If an agent was active in the same worktree in the last hour, it says **May be in use**. Those only stop when you stop them by hand.
 
 ### Put idle agents to sleep
 

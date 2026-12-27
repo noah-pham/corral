@@ -98,8 +98,8 @@ struct Output {
             case .waiting: "needs you"
             case .idle: Format.idle(agent.idleFor(now: now)).lowercased()
             }
-        } else if group.inUse != nil {
-            status = "may be in use"
+        } else if let inUse = group.inUse {
+            status = inUse.label.lowercased()
         } else if group.isOrphaned {
             status = "started " + Format.ago(now.timeIntervalSince(group.startedAt))
         } else {

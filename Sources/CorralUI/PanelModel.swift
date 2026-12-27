@@ -242,10 +242,11 @@ public final class PanelModel {
         return checkout.groups.filter { $0.isLeaked && !settings.keptServers.contains($0.id) }
     }
 
-    /// Everything a checkout runs was left behind, and some of it may still be in use.
-    func mayBeInUse(_ checkout: Checkout) -> Bool {
-        checkout.groups.allSatisfy { $0.bucket == .leaked }
-            && checkout.groups.contains { $0.inUse != nil && !settings.keptServers.contains($0.id) }
+    /// The surest sign that a checkout's servers are in use, when all it runs was left behind.
+    func inUse(_ checkout: Checkout) -> InUse? {
+        guard checkout.groups.allSatisfy({ $0.bucket == .leaked }) else { return nil }
+        let signs = checkout.groups.filter { !settings.keptServers.contains($0.id) }.compactMap(\.inUse)
+        return signs.first(where: \.isCertain) ?? signs.first
     }
 
     /// What time it is over the list.

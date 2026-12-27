@@ -113,7 +113,7 @@ struct WorktreeRow: View {
             return (busy.contains { $0.agent != nil && model.policy(for: $0) == .hibernate } ? "Going to sleep…" : "Stopping…", palette.text2)
         }
         if leaked { return ("Leaked server", palette.coral) }
-        if !open, model.mayBeInUse(checkout) { return ("May be in use", palette.text2) }
+        if !open, let inUse = model.inUse(checkout) { return (inUse.label, palette.text2) }
         if !open, checkout.agents.contains(where: { $0.agent?.state == .waiting }) { return ("Needs you", palette.mango) }
         let place = switch checkout.kind {
         case .main: checkout.branch
@@ -264,7 +264,7 @@ struct GroupItem: View {
             }
         } else {
             HStack(spacing: 8) {
-                if group.inUse != nil { Text("May be in use") }
+                if let inUse = group.inUse { Text(inUse.label) }
                 if group.isLeaked, saysLeaked { Text("Leaked").foregroundStyle(palette.coral) }
                 // Its name needs the room when there's this much to say. The tooltip has every port.
                 ForEach(group.ports.prefix(group.inUse == nil ? 3 : 1), id: \.self) { port in
@@ -306,7 +306,7 @@ struct GroupItem: View {
         }
         if !group.ports.isEmpty { lines.append("Listening on " + group.ports.map { "localhost:\($0)" }.joined(separator: ", ")) }
         if let inUse = group.inUse {
-            lines.append("May be in use: \(inUse) Whatever started it has closed.")
+            lines.append("\(inUse.label): \(inUse.reason) Whatever started it has closed.")
         } else if group.isOrphaned {
             lines.append("Leaked: whatever started it has closed, so it runs until you stop it.")
         }

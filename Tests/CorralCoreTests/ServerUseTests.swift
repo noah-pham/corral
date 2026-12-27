@@ -33,18 +33,21 @@ struct ServerUseTests {
         let repo = try sandbox.repo("meadow", worktrees: [("meadow/.claude/worktrees/barn", "barn")])
         let worktree = repo + "/.claude/worktrees/barn"
         let context = FakeContext()
-        context.sessions[310] = SessionInfo(id: "s", title: "Fix login", cwd: worktree, state: .idle, lastActive: now.addingTimeInterval(-90_000))
+        context.sessions[310] = SessionInfo(id: "s", title: "Fix login", cwd: worktree, state: .idle, lastActive: now.addingTimeInterval(-3000))
         let shell = proc(309, 1, "/bin/zsh", ["-zsh"], cwd: worktree)
         let agent = proc(310, 309, claude, ["claude"], cwd: worktree)
 
         let beside = try group(300, in: build([server(300, in: worktree), shell, agent], context))
         #expect(beside.bucket == .leaked)
         #expect(!beside.isLeaked)
-        #expect(beside.inUse == "“Fix login” is open in the same worktree.")
+        #expect(beside.inUse == InUse("“Fix login” was active in the same worktree in the last hour.", isCertain: false))
         #expect(StopPolicy.of(beside) == .stop, "it can still be stopped by hand")
 
         let elsewhere = try group(300, in: build([server(300, in: repo), shell, agent], context))
         #expect(elsewhere.isLeaked, "an agent in another worktree says nothing about it")
+        context.sessions[310]?.lastActive = now.addingTimeInterval(-3700)
+        let idle = try group(300, in: build([server(300, in: worktree), shell, agent], context))
+        #expect(idle.isLeaked, "nor does one nobody has used for an hour")
         let alone = try group(300, in: build([server(300, in: worktree)], context))
         #expect(alone.isLeaked, "nor does one that has closed")
     }
@@ -57,16 +60,16 @@ struct ServerUseTests {
         context.listening = [300: [5173]]
         context.open = [300: [Connection(local: 5173, remote: 60001)]]
         let leaked = server(300, in: repo)
-        #expect(try group(300, in: build([leaked], context)).inUse == "Something is connected to it.", "another device, say")
+        #expect(try group(300, in: build([leaked], context)).inUse?.reason == "Something is connected to it.", "another device, say")
 
         let safari = proc(400, 1, "/System/Library/Frameworks/WebKit.framework/com.apple.WebKit.Networking", [])
         context.open[400] = [Connection(local: 60001, remote: 5173)]
-        #expect(try group(300, in: build([leaked, safari], context)).inUse == "A browser is connected to it.")
+        #expect(try group(300, in: build([leaked, safari], context)).inUse?.reason == "A browser is connected to it.")
 
         // A command an agent in another worktree runs.
         context.sessions[410] = SessionInfo(id: "s", title: "Fix login", cwd: other, state: .working, lastActive: now)
         let records = [leaked, proc(409, 1, "/bin/zsh", ["-zsh"], cwd: other), proc(410, 409, claude, ["claude"], cwd: other), proc(400, 410, "/usr/bin/curl", ["curl"], cwd: other)]
-        #expect(try group(300, in: build(records, context)).inUse == "“Fix login” is connected to it.")
+        #expect(try group(300, in: build(records, context)).inUse?.reason == "“Fix login” is connected to it.")
     }
 
     @Test func itsOwnConnectionsDoNotCount() throws {
@@ -98,7 +101,7 @@ struct ServerUseTests {
         context.open[300]?.append(Connection(local: 5173, remote: 60009))
         let used = build(records, context)
         #expect(try !group(300, in: used).isLeaked)
-        #expect(try group(310, in: used).inUse == "vite :5173 is connected to it.", "what the one in use needs is in use too")
+        #expect(try group(310, in: used).inUse?.reason == "vite :5173 is connected to it.", "what the one in use needs is in use too")
     }
 
     @Test func aConnectionIsRememberedForAFewMinutes() throws {
@@ -110,7 +113,9 @@ struct ServerUseTests {
         let records = [server(300, in: repo)]
         _ = build(records, context)
         context.open = [:]
-        #expect(try group(300, in: build(records, context, at: now.addingTimeInterval(60))).inUse == "Something was connected to it a few minutes ago.")
+        #expect(try group(300, in: build(records, context, at: now.addingTimeInterval(10))).inUse?.isCertain == true, "a short gap doesn't count")
+        #expect(try group(300, in: build(records, context, at: now.addingTimeInterval(60))).inUse?.isCertain == false)
+        #expect(try group(300, in: build(records, context, at: now.addingTimeInterval(60))).inUse?.reason == "Something was connected to it a few minutes ago.")
         #expect(try group(300, in: build(records, context, at: now.addingTimeInterval(301))).isLeaked)
     }
 

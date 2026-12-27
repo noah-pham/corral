@@ -329,7 +329,7 @@ final class AppStore {
         guard !refuseIfReadOnly() else { return }
         let resumable = groups.filter(model.canHibernate)
         let others = groups.filter { model.policy(for: $0) == .stop && !model.stopping.contains($0.id) }
-        let left = spared.isEmpty ? nil : "Left \(Format.names(spared.map(\.displayTitle), limit: 2)) running. \(spared.count == 1 ? "It" : "They") may be in use."
+        let left = spared.isEmpty ? nil : "Left \(Format.names(spared.map(\.displayTitle), limit: 2)) running. \(spared.count == 1 ? "It" : "They") may still be in use."
         guard !resumable.isEmpty || !others.isEmpty else {
             if let left { show(Toast(message: "Nothing was stopped", detail: left)) }
             return
