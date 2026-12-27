@@ -14,12 +14,20 @@ protocol SnapshotContext: AnyObject {
     func role(for record: ProcessRecord) -> Role
     /// The TCP ports a process listens on.
     func listeningPorts(_ pid: Int32) -> [Int]
+    /// The TCP connections a process has open.
+    func connections(_ pid: Int32) -> [Connection]
+    /// Who's connected to the leaked server with this id, or was moments ago, given who is now.
+    func client(id: String, current: String?, now: Date) -> ServerUse.Client?
     func folderExists(_ path: String) -> Bool
 }
 
 extension SnapshotContext {
     func role(for record: ProcessRecord) -> Role { Classifier.classify(record) }
     func listeningPorts(_ pid: Int32) -> [Int] { [] }
+    func connections(_ pid: Int32) -> [Connection] { [] }
+    func client(id: String, current: String?, now: Date) -> ServerUse.Client? {
+        current.map { ServerUse.Client(name: $0, isConnected: true) }
+    }
     func folderExists(_ path: String) -> Bool { true }
 }
 
@@ -128,8 +136,9 @@ struct SnapshotBuilder {
             elsewhere[name] = usage
         }
 
-        let built = checkouts.values.map { entry -> Checkout in
-            let info = entry.info
+        let entries = Array(checkouts.values)
+        let groups = ServerUse(records: records, ownUID: ownUID, now: now, context: context).mark(entries.map(\.groups))
+        let built = zip(entries.map(\.info), groups).map { info, groups -> Checkout in
             return Checkout(
                 path: info.root,
                 name: info.displayName,
@@ -138,7 +147,7 @@ struct SnapshotBuilder {
                 kind: info.kind,
                 branch: info.branch,
                 manager: info.manager,
-                groups: entry.groups.sorted { ($0.bucket, $1.memory) < ($1.bucket, $0.memory) },
+                groups: groups.sorted { ($0.bucket, $1.memory) < ($1.bucket, $0.memory) },
                 lastEdited: info.kind == .project ? nil : context.lastEdited(info.root),
                 isMissing: !context.folderExists(info.root)
             )

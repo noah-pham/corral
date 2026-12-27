@@ -208,6 +208,8 @@ public struct ProcessGroup: Codable, Sendable, Hashable, Identifiable {
     public var agent: Agent?
     /// The parent that started this tree has exited and nothing will clean it up.
     public var isOrphaned: Bool
+    /// Why a leaked server may still be in use, as a sentence. Nil when nothing says it is.
+    public var inUse: String?
     public var startedAt: Date
     /// A process group that contains exactly these processes, so it can be signalled as one.
     public var signalGroup: Int32?
@@ -218,7 +220,7 @@ public struct ProcessGroup: Codable, Sendable, Hashable, Identifiable {
     public init(
         id: String, bucket: Bucket, title: String, detail: String? = nil, memory: UInt64,
         processes: [Proc], rootPID: Int32, cwd: String? = nil, agent: Agent? = nil,
-        isOrphaned: Bool = false, startedAt: Date, signalGroup: Int32? = nil, ports: [Int] = []
+        isOrphaned: Bool = false, inUse: String? = nil, startedAt: Date, signalGroup: Int32? = nil, ports: [Int] = []
     ) {
         self.id = id
         self.bucket = bucket
@@ -230,12 +232,16 @@ public struct ProcessGroup: Codable, Sendable, Hashable, Identifiable {
         self.cwd = cwd
         self.agent = agent
         self.isOrphaned = isOrphaned
+        self.inUse = inUse
         self.startedAt = startedAt
         self.signalGroup = signalGroup
         self.ports = ports
     }
 
     public var displayTitle: String { agent?.displayTitle ?? title }
+
+    /// Left running, with nothing to say it's still in use. Only these are offered to stop at once.
+    public var isLeaked: Bool { bucket == .leaked && inUse == nil }
 
     /// The title without the port it ends in, for beside the port itself: "astro dev".
     public var titleWithoutPort: String { Self.withoutPort(title) }

@@ -34,6 +34,7 @@ final class LiveContext: SnapshotContext {
     private let pi = PiSessions(root: Paths.home + "/.pi/agent/sessions")
     private let omp = PiSessions(root: Paths.home + "/.omp/agent/sessions")
     private let activity = ActivityTracker()
+    private let clients = ClientTracker()
     private let launchAgents = LaunchAgentIndex()
     private let edits = EditTracker()
     private var roles: [String: Role] = [:]
@@ -42,6 +43,7 @@ final class LiveContext: SnapshotContext {
     func prepare(now: Date) {
         resolver.expireIfNeeded(now: now)
         launchAgents.refreshIfNeeded(now: now)
+        clients.expire(now: now)
         claude.refresh()
     }
 
@@ -81,6 +83,10 @@ final class LiveContext: SnapshotContext {
     func isLaunchAgent(_ record: ProcessRecord) -> Bool { launchAgents.matches(record) }
 
     func listeningPorts(_ pid: Int32) -> [Int] { ProcessIdentity.listeningPorts(of: pid) }
+
+    func connections(_ pid: Int32) -> [Connection] { ProcessIdentity.connections(of: pid) }
+
+    func client(id: String, current: String?, now: Date) -> ServerUse.Client? { clients.update(id: id, current: current, now: now) }
 
     func folderExists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 }

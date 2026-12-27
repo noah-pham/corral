@@ -457,6 +457,23 @@ func runChecks() -> Int32 {
         t.equal(model.leakedServers.count, before - row.groups.count, "and the footer stops counting it")
     }
 
+    // A leaked server that may be in use isn't suggested either, until nothing uses it.
+    do {
+        let model = fresh()
+        var snapshot = PreviewData.snapshot(now: now)
+        model.snapshot = snapshot
+        let before = model.leakedServers.count
+        let place = snapshot.checkouts.firstIndex { !model.leakedOnly($0).isEmpty }!
+        snapshot.checkouts[place].groups[0].inUse = "Google Chrome is connected to it."
+        model.snapshot = snapshot
+        t.expect(model.leakedOnly(snapshot.checkouts[place]).isEmpty, "its row doesn't offer Stop")
+        t.equal(model.leakedServers.count, before - 1, "and the footer leaves it out")
+        t.expect(model.policy(for: snapshot.checkouts[place].groups[0]) == .stop, "though it can be stopped by hand")
+        snapshot.checkouts[place].groups[0].inUse = nil
+        model.snapshot = snapshot
+        t.equal(model.leakedServers.count, before, "it's back once nothing uses it")
+    }
+
     // An agent waiting for an answer isn't idle, however long it has waited.
     do {
         let model = fresh()

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Stop leaked leaves servers alone that may be in use.** A dev server whose terminal or agent has closed can still be in use, by another agent or an open browser tab. When an agent is open in the same worktree, or something is connected to the server's port, it now says "May be in use" instead of "Leaked". Point at it to see why, and open its row to stop it anyway. Corral looks once more right before it stops anything as leaked.
+
 ## 0.5.4
 
 - **An empty list is a view of the range.** When nothing runs in a worktree, or no worktree is idle, the sky at the top opens up to fill the space where the list would be.

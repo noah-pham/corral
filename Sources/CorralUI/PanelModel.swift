@@ -8,6 +8,8 @@ public struct PanelActions {
     public var hibernate: @MainActor ([ProcessGroup]) -> Void = { _ in }
     /// Stops groups the user already confirmed in place, with a two-click Stop button.
     public var stop: @MainActor ([ProcessGroup]) -> Void = { _ in }
+    /// Stops leaked servers, leaving out any that turn out to be in use after all.
+    public var stopLeaked: @MainActor ([ProcessGroup]) -> Void = { _ in }
     public var open: @MainActor (String) -> Void = { _ in }
     public var setOpenAtLogin: @MainActor (Bool) -> Void = { _ in }
     public var checkForUpdates: @MainActor () -> Void = {}
@@ -233,10 +235,17 @@ public final class PanelModel {
         checkout.agents.filter { canHibernate($0) && isIdle($0) }
     }
 
-    /// A checkout's leaked servers when nothing else runs in it, minus any the user chose to keep.
+    /// A checkout's leaked servers when nothing else runs in it, minus any that may be in use or
+    /// that the user chose to keep.
     public func leakedOnly(_ checkout: Checkout) -> [ProcessGroup] {
         guard checkout.groups.allSatisfy({ $0.bucket == .leaked }) else { return [] }
-        return checkout.groups.filter { !settings.keptServers.contains($0.id) }
+        return checkout.groups.filter { $0.isLeaked && !settings.keptServers.contains($0.id) }
+    }
+
+    /// Everything a checkout runs was left behind, and some of it may still be in use.
+    func mayBeInUse(_ checkout: Checkout) -> Bool {
+        checkout.groups.allSatisfy { $0.bucket == .leaked }
+            && checkout.groups.contains { $0.inUse != nil && !settings.keptServers.contains($0.id) }
     }
 
     /// What time it is over the list.
@@ -280,10 +289,10 @@ public final class PanelModel {
         withAnimation(Motion.layout) { self.tab = tab }
     }
 
-    /// Leaked servers, biggest first, minus any the user chose to keep.
+    /// Leaked servers, biggest first, minus any that may be in use or that the user chose to keep.
     public var leakedServers: [ProcessGroup] {
         snapshot.checkouts.flatMap(\.groups)
-            .filter { $0.bucket == .leaked && policy(for: $0) == .stop && !settings.keptServers.contains($0.id) }
+            .filter { $0.isLeaked && policy(for: $0) == .stop && !settings.keptServers.contains($0.id) }
             .sorted { $0.memory > $1.memory }
     }
 
