@@ -253,6 +253,17 @@ public final class PanelModel {
         return snapshot.checkouts.isEmpty && snapshot.takenAt != .distantPast ? .dusk : .sunset
     }
 
+    /// What to say when the tab has nothing to list, once Corral has looked.
+    var nothing: (text: String, help: String)? {
+        switch page {
+        case .memory where snapshot.takenAt != .distantPast && snapshot.checkouts.isEmpty:
+            ("Nothing is running in a worktree", "Agents, dev servers and builds show up here while they run.")
+        case .disk where disk != nil && query.isEmpty && list.total == 0:
+            ("No idle worktrees", "Worktrees show up here when nothing is running in them.")
+        default: nil
+        }
+    }
+
     enum Page {
         case memory, disk, review
     }

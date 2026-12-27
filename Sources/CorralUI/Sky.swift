@@ -21,6 +21,8 @@ struct Sky: Equatable, Sendable {
     var hour: Hour
     /// Where there are words. The light sinks around them, so they stay easy to read.
     var words: [CGRect] = []
+    /// There's nothing to list, so the range comes closer and takes the list's place.
+    var isNear = false
 }
 
 /// What a sky is drawn on: the panel's header, or a whole picture.
@@ -35,7 +37,10 @@ struct Stage: Equatable, Sendable {
     /// Its light gives way to words, and to what's under it.
     var fades = false
 
-    static let header = Stage(size: CGSize(width: Metrics.panelWidth, height: 118), pixel: 2, fades: true)
+    /// As tall as a near range, so it's one picture whether the range is near or far. A far one
+    /// ends at `far`, and the list is over the rest.
+    static let header = Stage(size: CGSize(width: Metrics.panelWidth, height: 258), pixel: 2, fades: true)
+    fileprivate static let far: CGFloat = 118
 }
 
 /// A sky. In the panel its clouds drift and its stars twinkle, and one hour gives way to the next
@@ -129,12 +134,12 @@ private final class SkyLayer: NSView {
 
     func show(_ subject: SkyScene.Subject, opening: Int, moves: Bool) {
         let now = Date()
-        if let hour = self.subject?.sky.hour, hour != subject.sky.hour {
-            if let height = scene?.subject.sky.hour.up, subject.sky.hour.up != nil {
+        if let sky = self.subject?.sky, sky.hour != subject.sky.hour || sky.isNear != subject.sky.isNear {
+            if let height = scene?.subject.sky.hour.up, subject.sky.hour.up != nil, sky.isNear == subject.sky.isNear {
                 // The sun goes on from where it is.
                 (low, climbed) = (height, now)
             } else {
-                // Another hour takes this one's place.
+                // Another hour takes this one's place, or the same one from nearer or further away.
                 (last, changed) = (scene, now)
                 low = subject.sky.hour.up ?? 0
             }
@@ -197,6 +202,7 @@ struct SkyScene {
 
     let subject: Subject
     private let columns: Int
+    /// How many rows have a sky in them. The rest of the picture is empty.
     private let rows: Int
     private let colors: [UInt32]
     /// The light in each pixel, how much a cloud adds to it or takes away, and where in the
@@ -216,16 +222,17 @@ struct SkyScene {
         colors = palette.map(Self.bytes)
         let star = subject.isDark ? palette[8] : palette[6]
         starlight = SIMD3(Float(star >> 16 & 0xFF), Float(star >> 8 & 0xFF), Float(star & 0xFF))
+        let isHeader = stage == .header, isNear = isHeader && sky.isNear
+        let extent = isHeader && !isNear ? Stage.far : stage.size.height
         columns = Int((stage.size.width / stage.pixel).rounded(.up))
-        rows = Int((stage.size.height / stage.pixel).rounded(.up))
+        rows = Int((extent / stage.pixel).rounded(.up))
         light = Array(repeating: 0, count: columns * rows)
         cloud = light
         angle = light
 
-        let isHeader = stage == .header
-        let (width, height) = (Float(stage.size.width), Float(stage.size.height))
-        let pixel = Float(stage.pixel), scale = Float(stage.scale)
-        let sun = stage.sun.map { SIMD2(Float($0.x), Float($0.y)) } ?? SIMD2(look.x, look.y)
+        let (width, height) = (Float(stage.size.width), Float(extent))
+        let pixel = Float(stage.pixel), scale = isNear ? Look.near.scale : Float(stage.scale)
+        let sun = isNear ? look.near : stage.sun.map { SIMD2(Float($0.x), Float($0.y)) } ?? SIMD2(look.x, look.y)
         var isOpen = Array(repeating: false, count: columns * rows)
         for row in 0..<rows {
             for column in 0..<columns {
@@ -233,21 +240,24 @@ struct SkyScene {
                 let x = (Float(column) + 0.5) * pixel, y = (Float(row) + 0.5) * pixel
                 let dx = (x - sun.x) / scale, dy = (y - sun.y) / scale
                 let (base, clouds) = Self.light(dx, dy, look)
-                let room = stage.fades ? Self.room(x, y, height: height, around: sky.words) : 1
+                let room = stage.fades ? Self.room(x, y, height: height, isNear: isNear, around: sky.words) : 1
                 light[index] = base * room
                 cloud[index] = clouds * room
                 angle[index] = Self.fan(x / width, y / (height * 1.27)) * 28.3
                 isOpen[index] = dy < Self.crest(0, dx, look)
             }
         }
-        if isHeader {
-            addStars(look.stars)
+        if isHeader { addStars(Self.places.prefix(look.stars)) }
+        if isNear {
+            addStars(Self.nearPlaces)
+            addFence(from: 0, to: width, sun: sun, scale: scale, look)
+        } else if isHeader {
             // It starts past the words on the left.
-            if let fence = look.fence { addFence(from: max(sun.x + fence.lowerBound, Float(sky.words.first?.maxX ?? 0) + 4), to: sun.x + fence.upperBound, sun: sun, look) }
+            if let fence = look.fence { addFence(from: max(sun.x + fence.lowerBound, Float(sky.words.first?.maxX ?? 0) + 4), to: sun.x + fence.upperBound, sun: sun, scale: scale, look) }
         } else {
             scatterStars(where: isOpen)
             // At night too: in a picture there are no words for it to run into.
-            if look.fence != nil || look.isMoon { addFence(from: 0, to: width, sun: sun, look) }
+            if look.fence != nil || look.isMoon { addFence(from: 0, to: width, sun: sun, scale: scale, look) }
         }
     }
 
@@ -295,9 +305,11 @@ struct SkyScene {
     }
 
     /// How much of the light is left in the header: little on the left, where the name and the
-    /// figure are, and around words, and none where the rows start.
-    private static func room(_ x: Float, _ y: Float, height: Float, around words: [CGRect]) -> Float {
-        words.reduce((0.28 + 0.72 * step(90, 240, x)) * (1 - step(height - 14, height, y))) { room, words in
+    /// figure are, and around words, and none where the rows start. A near range has all of its
+    /// light under the figure.
+    private static func room(_ x: Float, _ y: Float, height: Float, isNear: Bool, around words: [CGRect]) -> Float {
+        let left = 0.72 * (1 - step(90, 240, x)) * (isNear ? 1 - step(84, 150, y) : 1)
+        return words.reduce((1 - left) * (1 - step(height - 14, height, y))) { room, words in
             let across = max(abs(x - Float(words.midX)) - Float(words.width) / 2, 0), down = max(abs(y - Float(words.midY)) - Float(words.height) / 2, 0)
             return room * (0.3 + 0.7 * step(0, 16, hypotf(across, down)))
         }
@@ -312,14 +324,17 @@ struct SkyScene {
     // MARK: Stars and the fence
 
     /// The header's stars, where there's room between the words. The first ones shine at every hour.
-    private static let places: [(x: Int, y: Int, isBig: Bool, level: Float)] = [
+    private typealias Place = (x: Int, y: Int, isBig: Bool, level: Float)
+    private static let places: [Place] = [
         (148, 16, true, 0.9), (180, 36, false, 0.8), (126, 46, false, 0.5), (194, 8, false, 0.6), (212, 54, false, 0.5),
         (240, 58, true, 0.8), (336, 54, true, 0.8), (358, 66, false, 0.6), (312, 50, false, 0.6), (246, 7, false, 0.6),
         (300, 7, false, 0.5), (344, 8, true, 0.7), (376, 46, false, 0.5),
     ]
+    /// And the ones over a near range, on its dark side.
+    private static let nearPlaces: [Place] = [(38, 128, true, 0.8), (92, 116, false, 0.6), (120, 138, false, 0.5), (16, 152, false, 0.5), (150, 108, false, 0.6)]
 
-    private mutating func addStars(_ count: Int) {
-        for (index, star) in Self.places.prefix(count).enumerated() {
+    private mutating func addStars(_ places: some Sequence<Place>) {
+        for (index, star) in places.enumerated() {
             let pixel = Int(subject.stage.pixel)
             addStar(at: star.y / pixel * columns + star.x / pixel, level: star.level, isBig: star.isBig, rate: 0.7 + 0.37 * Float(index % 5))
         }
@@ -351,8 +366,8 @@ struct SkyScene {
     }
 
     /// Corral's fence along the middle hill, dark against the light: posts and two rails.
-    private mutating func addFence(from start: Float, to end: Float, sun: SIMD2<Float>, _ look: Look) {
-        let pixel = Float(subject.stage.pixel), scale = Float(subject.stage.scale)
+    private mutating func addFence(from start: Float, to end: Float, sun: SIMD2<Float>, scale: Float, _ look: Look) {
+        let pixel = Float(subject.stage.pixel)
         let pixels = { (points: Float) in Int((points * scale / pixel).rounded()) }
         let every = pixels(16), tall = pixels(11), thick = max(1, pixels(2)), rails = [pixels(3.4), pixels(7.4)]
         let first = Int(start / pixel), last = min(columns - 1, Int(end / pixel))
@@ -372,6 +387,7 @@ struct SkyScene {
 
     /// The sky at a time, this bright, and over the hour before as far as that's still there.
     func image(time: Double, light brightness: Float = 1, over last: SkyScene? = nil, progress: Float = 1) -> CGImage? {
+        let rows = Int((subject.stage.size.height / subject.stage.pixel).rounded(.up))
         var pixels = [UInt32](repeating: 0, count: columns * rows)
         paint(into: &pixels, time: time, brightness: brightness, places: 0..<progress)
         if let last, progress < 1 { last.paint(into: &pixels, time: time, brightness: brightness, places: progress..<1) }
@@ -469,6 +485,11 @@ private struct Look {
     var fence: ClosedRange<Float>?
     let colors: Colors
 
+    /// A near range: how much bigger it is than a far one, where its sun or moon is across, and
+    /// where its fence stands. The ground is at the same place at every hour.
+    static let near = (scale: Float(2), x: Float(262), ground: Float(196))
+    var near: SIMD2<Float> { SIMD2(Self.near.x, Self.near.ground - Self.near.scale * (horizon + 20)) }
+
     /// Nine colours, from no light to the most, on a dark panel and on a light one.
     struct Colors {
         let dark: [UInt32]
@@ -512,9 +533,9 @@ extension PanelModel {
     /// How well the header can be read: the least contrast between a letter beside the figure and
     /// the sky behind it, in a minute of the sky moving. 4.5 is what people with low vision need.
     public func headerContrast(isDark: Bool) -> Double {
-        let header = HeaderView(model: self), palette = isDark ? Palette.dark : .light
-        let scene = SkyScene(sky: Sky(hour: hour, words: header.words), stage: .header, isDark: isDark)
-        let words = Array(zip(header.words, [palette.text2, header.aside?.isWarning == true ? palette.mango : palette.text2]))
+        let header = HeaderView(model: self, tab: tab), palette = isDark ? Palette.dark : .light
+        let scene = SkyScene(sky: Sky(hour: hour, words: header.words, isNear: nothing != nil), stage: .header, isDark: isDark)
+        let words = Array(zip(header.words, header.colors(palette)))
         return stride(from: 0, to: 60, by: 3).map { SkyScene.contrast(of: words, over: scene.image(time: $0), on: palette.panel) }.min() ?? 0
     }
 
