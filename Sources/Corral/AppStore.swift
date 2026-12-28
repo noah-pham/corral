@@ -363,11 +363,14 @@ final class AppStore {
         let ids = Set(groups.map(\.id))
         model.stopping.formUnion(ids)
         Task {
-            await refresh()
+            // Not `refresh`, which can go on to put agents to sleep first and leave this out of date.
+            let fresh = await engine.snapshot()
             model.stopping.subtract(ids)
-            let running = latest.checkouts.flatMap(\.groups).filter { ids.contains($0.id) }
+            let running = fresh.checkouts.flatMap(\.groups).filter { ids.contains($0.id) }
             let spared = running.filter { !$0.isLeaked }
             stop(running.filter(\.isLeaked), sparing: spared)
+            // For what was left alone, or had already gone.
+            if running.count < ids.count || !spared.isEmpty { await refresh() }
         }
     }
 

@@ -88,5 +88,7 @@ final class LiveContext: SnapshotContext {
 
     func client(id: String, current: String?, now: Date) -> ServerUse.Client? { clients.update(id: id, current: current, now: now) }
 
+    func remember(id: String, name: String, isCertain: Bool, at: Date) { clients.remember(id: id, name: name, isCertain: isCertain, at: at) }
+
     func folderExists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 }

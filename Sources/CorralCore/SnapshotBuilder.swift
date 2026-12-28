@@ -18,6 +18,8 @@ protocol SnapshotContext: AnyObject {
     func connections(_ pid: Int32) -> [Connection]
     /// Who's connected to the leaked server with this id, or was moments ago, given who is now.
     func client(id: String, current: String?, now: Date) -> ServerUse.Client?
+    /// Another leaked server, in use at that time, is connected to the one with this id.
+    func remember(id: String, name: String, isCertain: Bool, at: Date)
     func folderExists(_ path: String) -> Bool
 }
 
@@ -26,8 +28,9 @@ extension SnapshotContext {
     func listeningPorts(_ pid: Int32) -> [Int] { [] }
     func connections(_ pid: Int32) -> [Connection] { [] }
     func client(id: String, current: String?, now: Date) -> ServerUse.Client? {
-        current.map { ServerUse.Client(name: $0, isConnected: true) }
+        current.map { ServerUse.Client(name: $0, isConnected: true, isCertain: true, at: now) }
     }
+    func remember(id: String, name: String, isCertain: Bool, at: Date) {}
     func folderExists(_ path: String) -> Bool { true }
 }
 

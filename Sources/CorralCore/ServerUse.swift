@@ -16,16 +16,20 @@ final class ClientTracker {
     /// Gaps shorter than this don't count: an agent that keeps asking for pages stays connected.
     static let gap: TimeInterval = 30
 
-    private var last: [String: (name: String, at: Date)] = [:]
+    private var last: [String: (name: String, isCertain: Bool, at: Date)] = [:]
 
     /// Who's connected to this server, or was in the last few minutes.
     func update(id: String, current: String?, now: Date) -> ServerUse.Client? {
-        if let current {
-            last[id] = (current, now)
-            return ServerUse.Client(name: current, isConnected: true)
-        }
+        if let current { remember(id: id, name: current, isCertain: true, at: now) }
         guard let seen = last[id], now.timeIntervalSince(seen.at) < Self.memory else { return nil }
-        return ServerUse.Client(name: seen.name, isConnected: now.timeIntervalSince(seen.at) < Self.gap)
+        let isConnected = now.timeIntervalSince(seen.at) < Self.gap
+        return ServerUse.Client(name: seen.name, isConnected: isConnected, isCertain: isConnected && seen.isCertain, at: seen.at)
+    }
+
+    /// Something was using this server then, as far as anyone knows.
+    func remember(id: String, name: String, isCertain: Bool, at: Date) {
+        if let seen = last[id], seen.at > at { return }
+        last[id] = (name, isCertain, at)
     }
 
     /// Forgets connections from too long ago to count.
@@ -41,6 +45,10 @@ struct ServerUse {
     struct Client {
         var name: String
         var isConnected: Bool
+        /// Not so when it's another leaked server that may only be in use itself.
+        var isCertain: Bool
+        /// When it was last connected.
+        var at: Date
     }
 
     /// How lately an agent has to have been active to count.
@@ -55,6 +63,8 @@ struct ServerUse {
     /// Says why on each leaked group that may be in use.
     func mark(_ checkouts: [[ProcessGroup]]) -> [[ProcessGroup]] {
         var marked = checkouts
+        // When each server in use was last seen to be, by id.
+        var usedAt: [String: Date] = [:]
         var clients: [String: String] = [:]
         // Leaked servers that talk to other leaked servers, by the id of the one being talked to.
         var leakedPeers: [String: Set<String>] = [:]
@@ -92,24 +102,39 @@ struct ServerUse {
                 // Asked every time, so it's remembered for when the agent closes.
                 let client = context.client(id: id, current: clients[id], now: now)
                 if let client, client.isConnected {
-                    marked[index][place].inUse = InUse("\(client.name) is connected to it.", isCertain: true)
+                    marked[index][place].inUse = InUse("\(client.name) is connected to it.", isCertain: client.isCertain)
+                    usedAt[id] = client.at
                 } else if let agent {
                     marked[index][place].inUse = InUse("“\(agent.displayTitle)” was active in the same worktree in the last hour.", isCertain: false)
+                    usedAt[id] = now
                 } else if let client {
                     marked[index][place].inUse = InUse("\(client.name) was connected to it a few minutes ago.", isCertain: false)
+                    usedAt[id] = client.at
                 }
             }
         }
 
-        // A leaked server that only another leaked one talks to is as unused as that one is.
+        // A leaked server that another leaked one talks to is as much in use as that one is, and
+        // since the same time, so two of them can't keep each other.
+        var places: [String: (index: Int, place: Int)] = [:]
+        for index in marked.indices {
+            for place in marked[index].indices { places[marked[index][place].id] = (index, place) }
+        }
+        let sign = { (id: String) -> (Int, Date) in
+            guard let at = usedAt[id], let spot = places[id], let inUse = marked[spot.index][spot.place].inUse else { return (0, .distantPast) }
+            return (inUse.isCertain ? 2 : 1, at)
+        }
         var isSettled = false
         while !isSettled {
             isSettled = true
-            let used = Dictionary(marked.joined().filter { $0.inUse != nil }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            for index in marked.indices {
-                for place in marked[index].indices where marked[index][place].inUse == nil {
-                    guard let peer = leakedPeers[marked[index][place].id]?.sorted().compactMap({ used[$0] }).first else { continue }
-                    marked[index][place].inUse = InUse("\(peer.title) is connected to it.", isCertain: peer.inUse?.isCertain == true)
+            for (id, peers) in leakedPeers.sorted(by: { $0.key < $1.key }) {
+                for peerID in peers.sorted() where sign(peerID) > sign(id) {
+                    guard let spot = places[id], let other = places[peerID], let at = usedAt[peerID] else { continue }
+                    let peer = marked[other.index][other.place]
+                    let isCertain = peer.inUse?.isCertain == true
+                    marked[spot.index][spot.place].inUse = InUse("\(peer.title) is connected to it.", isCertain: isCertain)
+                    usedAt[id] = at
+                    context.remember(id: id, name: peer.title, isCertain: isCertain, at: at)
                     isSettled = false
                 }
             }
@@ -119,9 +144,11 @@ struct ServerUse {
 
     /// Open connections to the ports a group listens on, but not those between its own processes.
     private func connections(to group: ProcessGroup) -> [Connection] {
-        guard !group.ports.isEmpty else { return [] }
+        // All of them: the group's own list is only what's worth showing.
+        let ports = Set(group.processes.flatMap { context.listeningPorts($0.pid) })
+        guard !ports.isEmpty else { return [] }
         let all = Set(group.processes.flatMap { context.connections($0.pid) })
-        return all.filter { group.ports.contains($0.local) && !all.contains($0.reversed) }
+        return all.filter { ports.contains($0.local) && !all.contains($0.reversed) }
     }
 
     private func connectionTable() -> [Connection: ProcessRecord] {

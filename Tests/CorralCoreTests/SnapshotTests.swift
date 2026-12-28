@@ -23,6 +23,7 @@ final class FakeContext: SnapshotContext {
     func listeningPorts(_ pid: Int32) -> [Int] { listening[pid] ?? [] }
     func connections(_ pid: Int32) -> [Connection] { open[pid] ?? [] }
     func client(id: String, current: String?, now: Date) -> ServerUse.Client? { clients.update(id: id, current: current, now: now) }
+    func remember(id: String, name: String, isCertain: Bool, at: Date) { clients.remember(id: id, name: name, isCertain: isCertain, at: at) }
     func folderExists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 }
 

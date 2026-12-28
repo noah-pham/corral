@@ -104,6 +104,59 @@ struct ServerUseTests {
         #expect(try group(310, in: used).inUse?.reason == "vite :5173 is connected to it.", "what the one in use needs is in use too")
     }
 
+    /// A page's server asks its own server for data now and then, not all the time.
+    @Test func whatAServerInUseNeedsStaysInUseBetweenRequests() throws {
+        let sandbox = try Sandbox()
+        let web = try sandbox.repo("web")
+        let api = try sandbox.repo("api")
+        let context = FakeContext()
+        context.listening = [300: [5173], 310: [8787]]
+        let tab = Connection(local: 5173, remote: 60009)
+        context.open = [300: [tab, Connection(local: 60001, remote: 8787)], 310: [Connection(local: 8787, remote: 60001)]]
+        let records = [server(300, in: web), server(310, in: api)]
+        _ = build(records, context)
+        #expect(try group(310, in: build(records, context, at: now.addingTimeInterval(120))).inUse?.isCertain == true, "still connected, so still in use")
+        context.open = [300: [tab]]
+        #expect(try group(310, in: build(records, context, at: now.addingTimeInterval(130))).inUse?.isCertain == true)
+        #expect(try group(310, in: build(records, context, at: now.addingTimeInterval(240))).inUse?.isCertain == false)
+        #expect(try group(310, in: build(records, context, at: now.addingTimeInterval(421))).isLeaked)
+    }
+
+    @Test func leakedServersThatTalkToEachOtherAreForgottenTogether() throws {
+        let sandbox = try Sandbox()
+        let web = try sandbox.repo("web")
+        let api = try sandbox.repo("api")
+        let context = FakeContext()
+        context.listening = [300: [5173], 310: [8787]]
+        let both = [
+            Connection(local: 60001, remote: 8787), Connection(local: 5173, remote: 60002),
+        ]
+        let back = [Connection(local: 8787, remote: 60001), Connection(local: 60002, remote: 5173)]
+        context.open = [300: both + [Connection(local: 5173, remote: 60009)], 310: back]
+        let records = [server(300, in: web), server(310, in: api)]
+        #expect(try !group(310, in: build(records, context)).isLeaked)
+        // The tab closes. They stay connected to each other, and nobody uses either.
+        context.open = [300: both, 310: back]
+        for seconds in stride(from: 10.0, through: 290, by: 10) {
+            #expect(try !group(310, in: build(records, context, at: now.addingTimeInterval(seconds))).isLeaked)
+        }
+        let later = build(records, context, at: now.addingTimeInterval(301))
+        #expect(try group(300, in: later).isLeaked)
+        #expect(try group(310, in: later).isLeaked)
+    }
+
+    /// The row shows a few ports. A connection to any other counts just as much.
+    @Test func everyPortCounts() throws {
+        let sandbox = try Sandbox()
+        let repo = try sandbox.repo("meadow")
+        let context = FakeContext()
+        context.listening = [300: [5173, 51234]]
+        context.open = [300: [Connection(local: 51234, remote: 60001)]]
+        let used = try group(300, in: build([server(300, in: repo)], context))
+        #expect(used.ports == [5173])
+        #expect(!used.isLeaked)
+    }
+
     @Test func aConnectionIsRememberedForAFewMinutes() throws {
         let sandbox = try Sandbox()
         let repo = try sandbox.repo("meadow")
