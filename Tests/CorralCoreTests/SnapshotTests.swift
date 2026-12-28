@@ -13,12 +13,17 @@ final class FakeContext: SnapshotContext {
     var busy: [String: Date] = [:]
     var launchAgents = Set<Int32>()
     var listening: [Int32: [Int]] = [:]
+    var open: [Int32: [Connection]] = [:]
+    let clients = ClientTracker()
 
     func session(for record: ProcessRecord, harness: Harness, mode: AgentMode, now: Date) -> SessionInfo? { sessions[record.pid] }
     func lastBusy(key: String, cpuTime: UInt64, now: Date) -> Date? { busy[key] }
     func lastEdited(_ root: String) -> Date? { nil }
     func isLaunchAgent(_ record: ProcessRecord) -> Bool { launchAgents.contains(record.pid) }
     func listeningPorts(_ pid: Int32) -> [Int] { listening[pid] ?? [] }
+    func connections(_ pid: Int32) -> [Connection] { open[pid] ?? [] }
+    func client(id: String, current: String?, now: Date) -> ServerUse.Client? { clients.update(id: id, current: current, now: now) }
+    func remember(id: String, name: String, isCertain: Bool, at: Date) { clients.remember(id: id, name: name, isCertain: isCertain, at: at) }
     func folderExists(_ path: String) -> Bool { FileManager.default.fileExists(atPath: path) }
 }
 

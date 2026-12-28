@@ -89,6 +89,7 @@ final class AppStore {
         var actions = PanelActions()
         actions.hibernate = { [weak self] groups in self?.hibernate(groups) }
         actions.stop = { [weak self] groups in self?.stop(groups) }
+        actions.stopLeaked = { [weak self] groups in self?.stopLeaked(groups) }
         actions.open = { link in if let url = URL(string: link) { NSWorkspace.shared.open(url) } }
         actions.wake = { [weak self] records in self?.wake(records) }
         actions.forget = { [weak self] records in self?.forget(records) }
@@ -324,11 +325,15 @@ final class AppStore {
 
     /// Stops groups the user confirmed in the panel. Resumable agents hibernate instead, and
     /// anything another app or tool owns is left alone. One toast sums it all up.
-    func stop(_ groups: [ProcessGroup]) {
+    func stop(_ groups: [ProcessGroup], sparing spared: [ProcessGroup] = []) {
         guard !refuseIfReadOnly() else { return }
         let resumable = groups.filter(model.canHibernate)
         let others = groups.filter { model.policy(for: $0) == .stop && !model.stopping.contains($0.id) }
-        guard !resumable.isEmpty || !others.isEmpty else { return }
+        let left = spared.isEmpty ? nil : "Left \(Format.names(spared.map(\.displayTitle), limit: 2)) running. \(spared.count == 1 ? "It" : "They") may still be in use."
+        guard !resumable.isEmpty || !others.isEmpty else {
+            if let left { show(Toast(message: "Nothing was stopped", detail: left)) }
+            return
+        }
         if demo {
             let names = others.map(\.displayTitle)
             show(Toast(message: "Stopped \(others.count == 1 ? names[0] : "\(others.count) servers") and freed \(Format.bytes(others.reduce(0) { $0 + $1.memory }))"))
@@ -342,8 +347,30 @@ final class AppStore {
             async let stillRunning = ProcessStopper.stop(others, in: snapshot, source: .panel)
             let (result, failed) = await (hibernation, stillRunning)
             model.stopping.subtract(ids)
-            if let toast = stopToast(others, failed: failed, hibernation: result) { show(toast) }
+            if var toast = stopToast(others, failed: failed, hibernation: result) {
+                if let left { toast.detail = [toast.detail, left].compactMap { $0 }.joined(separator: " ") }
+                show(toast)
+            }
             await refresh()
+        }
+    }
+
+    /// Stops leaked servers after one more look, since something can have started using one after
+    /// the panel last did.
+    func stopLeaked(_ groups: [ProcessGroup]) {
+        guard !demo else { return stop(groups) }
+        guard !refuseIfReadOnly() else { return }
+        let ids = Set(groups.map(\.id))
+        model.stopping.formUnion(ids)
+        Task {
+            // Not `refresh`, which can go on to put agents to sleep first and leave this out of date.
+            let fresh = await engine.snapshot()
+            model.stopping.subtract(ids)
+            let running = fresh.checkouts.flatMap(\.groups).filter { ids.contains($0.id) }
+            let spared = running.filter { !$0.isLeaked }
+            stop(running.filter(\.isLeaked), sparing: spared)
+            // For what was left alone, or had already gone.
+            if running.count < ids.count || !spared.isEmpty { await refresh() }
         }
     }
 

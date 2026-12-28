@@ -249,6 +249,26 @@ MainActor.assumeIsolated {
         let leaked = model.leakedServers
         model.arm("leaked:" + leaked.map(\.id).sorted().joined(separator: ","))
     }
+    // Two servers outlived what started them: a browser has one open, and an agent works beside the other.
+    for scheme in [ColorScheme.dark, .light] {
+        render(scheme == .dark ? "panel-in-use" : "panel-in-use-light", scheme: scheme) { model in
+            for index in model.snapshot.checkouts.indices {
+                switch model.snapshot.checkouts[index].name {
+                case "landing-page":
+                    model.snapshot.checkouts[index].groups[0].inUse = InUse("Google Chrome is connected to it.", isCertain: true)
+                case "dark-mode":
+                    model.expanded = [model.snapshot.checkouts[index].id]
+                    let server = model.snapshot.checkouts[index].groups.firstIndex { $0.bucket == .stacks }!
+                    model.snapshot.checkouts[index].groups[server].bucket = .leaked
+                    model.snapshot.checkouts[index].groups[server].isOrphaned = true
+                    model.snapshot.checkouts[index].groups[server].title = "react-router dev :5174"
+                    model.snapshot.checkouts[index].groups[server].ports = [5174, 24678, 9229]
+                    model.snapshot.checkouts[index].groups[server].inUse = InUse("“Dark mode colors” was active in the same worktree in the last hour.", isCertain: false)
+                default: break
+                }
+            }
+        }
+    }
     render("panel-stop-everything", scheme: .light) { model in
         let checkout = model.snapshot.checkouts.first { $0.name == "checkout-flow" }!
         model.expanded = [checkout.id]

@@ -242,6 +242,7 @@ func runLive(directory: URL?) -> Int32 {
     if tapsWork {
         var stopped: [String] = []
         model.actions.stop = { stopped += $0.map(\.title) }
+        model.actions.stopLeaked = model.actions.stop
         let others = ["Put 5 to sleep", "Stop 3 leaked", "Shared services"]
         let before = others.map { place(of: $0, in: window.contentView!) }
         let stop = place(of: "Stop", in: window.contentView!)

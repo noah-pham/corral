@@ -264,27 +264,36 @@ enum ProcessIdentity {
         return paths
     }
 
-    /// TCP ports one process listens on, the way lsof finds them: its socket descriptors, read
-    /// with libproc. Needs no privileges for the user's own processes, and takes a few
-    /// microseconds a process.
+    /// TCP ports one process listens on.
     static func listeningPorts(of pid: Int32) -> [Int] {
+        Set(sockets(of: pid).filter { $0.state == TSI_S_LISTEN && $0.ends.local > 0 }.map(\.ends.local)).sorted()
+    }
+
+    /// TCP connections one process has open.
+    static func connections(of pid: Int32) -> [Connection] {
+        sockets(of: pid).filter { $0.state == TSI_S_ESTABLISHED }.map(\.ends)
+    }
+
+    /// One process's TCP sockets, the way lsof finds them: its socket descriptors, read with
+    /// libproc. Needs no privileges for the user's own processes, and takes a few microseconds
+    /// a process.
+    private static func sockets(of pid: Int32) -> [(state: Int32, ends: Connection)] {
         let bufferSize = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
         guard bufferSize > 0 else { return [] }
         var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(bufferSize) / MemoryLayout<proc_fdinfo>.stride)
         let used = fds.withUnsafeMutableBytes { proc_pidinfo(pid, PROC_PIDLISTFDS, 0, $0.baseAddress, bufferSize) }
         guard used > 0 else { return [] }
-        var ports: [Int] = []
+        // In network byte order, in the low 16 bits.
+        let port = { (raw: Int32) in Int(UInt16(bigEndian: UInt16(truncatingIfNeeded: raw))) }
+        var found: [(state: Int32, ends: Connection)] = []
         for fd in fds.prefix(Int(used) / MemoryLayout<proc_fdinfo>.stride) where fd.proc_fdtype == UInt32(PROX_FDTYPE_SOCKET) {
             var info = socket_fdinfo()
             let size = Int32(MemoryLayout<socket_fdinfo>.size)
-            guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &info, size) == size,
-                  Int(info.psi.soi_kind) == SOCKINFO_TCP, info.psi.soi_proto.pri_tcp.tcpsi_state == TSI_S_LISTEN
-            else { continue }
-            // In network byte order, in the low 16 bits.
-            let port = Int(UInt16(bigEndian: UInt16(truncatingIfNeeded: info.psi.soi_proto.pri_tcp.tcpsi_ini.insi_lport)))
-            if port > 0, !ports.contains(port) { ports.append(port) }
+            guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDSOCKETINFO, &info, size) == size, Int(info.psi.soi_kind) == SOCKINFO_TCP else { continue }
+            let tcp = info.psi.soi_proto.pri_tcp
+            found.append((tcp.tcpsi_state, Connection(local: port(tcp.tcpsi_ini.insi_lport), remote: port(tcp.tcpsi_ini.insi_fport))))
         }
-        return ports.sorted()
+        return found
     }
 }
 

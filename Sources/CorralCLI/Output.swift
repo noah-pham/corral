@@ -88,7 +88,7 @@ struct Output {
         case .stacks: "server"
         case .build: "build"
         case .shared: "shared"
-        case .leaked: "leaked"
+        case .leaked: group.isLeaked ? "leaked" : "server"
         case .other: "other"
         }
         let status: String
@@ -98,13 +98,15 @@ struct Output {
             case .waiting: "needs you"
             case .idle: Format.idle(agent.idleFor(now: now)).lowercased()
             }
+        } else if let inUse = group.inUse {
+            status = inUse.label.lowercased()
         } else if group.isOrphaned {
             status = "started " + Format.ago(now.timeIntervalSince(group.startedAt))
         } else {
             status = ""
         }
         let cell = fit(status, 30)
-        line("  " + tint(group.bucket, fit(kind, 8)) + fit(group.displayTitle, nameWidth - 10) + (group.agent?.state == .waiting ? moon(cell) : dim(cell)) + right(Format.bytes(group.memory), 9))
+        line("  " + tint(group.isLeaked ? .leaked : .other, fit(kind, 8)) + fit(group.displayTitle, nameWidth - 10) + (group.agent?.state == .waiting ? moon(cell) : dim(cell)) + right(Format.bytes(group.memory), 9))
     }
 
     func agents(_ groups: [ProcessGroup], snapshot: Snapshot) {

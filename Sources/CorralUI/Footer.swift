@@ -88,10 +88,10 @@ struct MemoryControls: View {
                 TwoClickCapsule(
                     id: "leaked:" + leaked.map(\.id).sorted().joined(separator: ","), model: model,
                     title: "Stop \(leaked.count) leaked", amount: sized ? Format.bytes(leaked.reduce(0) { $0 + $1.memory }) : nil, fills: true,
-                    help: "\(Format.names(leaked.map(\.displayTitle), limit: 2)): still running after whatever started \(it) closed. Right-click to keep \(it) running.",
+                    help: "\(Format.names(leaked.map(\.displayTitle), limit: 2)): still running after whatever started \(it) closed, and nothing seems to use \(it). Right-click to keep \(it) running.",
                     armedHelp: "Click again to stop \(it). \(leaked.count == 1 ? "It won’t restart on its" : "They won’t restart on their") own."
                 ) {
-                    model.actions.stop(leaked)
+                    model.actions.stopLeaked(leaked)
                 }
                 .contextMenu {
                     Button("Keep Running") { withAnimation(Motion.layout) { model.keep(leaked) } }

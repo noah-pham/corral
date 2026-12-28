@@ -14,7 +14,8 @@ struct AppIcon: View {
     init(_ group: ProcessGroup) {
         let (apps, symbol) = Self.look(of: group)
         self.init(apps: apps, symbol: symbol)
-        bucket = group.bucket
+        // One that may be in use looks like any other server.
+        bucket = group.inUse == nil ? group.bucket : .stacks
     }
 
     init(_ harness: Harness) { self.init(apps: Self.apps(of: harness), symbol: "terminal") }

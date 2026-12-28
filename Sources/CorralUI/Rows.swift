@@ -78,10 +78,10 @@ struct WorktreeRow: View {
                     } else if !leaked.isEmpty {
                         TwoClickCapsule(
                             id: stopID, model: model, title: "Stop", small: true,
-                            help: "Stop \(Format.names(leaked.map(\.displayTitle), limit: 1)). Whatever started \(leaked.count == 1 ? "it" : "them") has closed.",
+                            help: "Stop \(Format.names(leaked.map(\.displayTitle), limit: 1)). Whatever started \(leaked.count == 1 ? "it" : "them") has closed, and nothing seems to use \(leaked.count == 1 ? "it" : "them").",
                             armedHelp: "Click again to stop. \(leaked.count == 1 ? "It" : "They") won’t restart on \(leaked.count == 1 ? "its" : "their") own."
                         ) {
-                            model.actions.stop(leaked)
+                            model.actions.stopLeaked(leaked)
                         }
                     } else if !idle.isEmpty {
                         MoonButton(count: idle.count, help: "Put \(Format.names(idle.map { "“\($0.displayTitle)”" }, limit: 2)) to sleep. That frees \(idle.count == 1 ? "its" : "their") memory, and Wake carries on from there.") {
@@ -105,13 +105,15 @@ struct WorktreeRow: View {
     }
 
     /// What needs noticing about it, or else where it is: the repository a worktree is of, or
-    /// the branch a repository is on. Open, it leaves an agent that needs you to that agent's line.
+    /// the branch a repository is on. Open, it leaves an agent that needs you, or a server that may
+    /// be in use, to that one's line.
     private func state(leaked: Bool, open: Bool) -> (text: String, color: Color)? {
         let busy = checkout.groups.filter { model.stopping.contains($0.id) }
         if !busy.isEmpty {
             return (busy.contains { $0.agent != nil && model.policy(for: $0) == .hibernate } ? "Going to sleep…" : "Stopping…", palette.text2)
         }
         if leaked { return ("Leaked server", palette.coral) }
+        if !open, let inUse = model.inUse(checkout) { return (inUse.label, palette.text2) }
         if !open, checkout.agents.contains(where: { $0.agent?.state == .waiting }) { return ("Needs you", palette.mango) }
         let place = switch checkout.kind {
         case .main: checkout.branch
@@ -147,7 +149,7 @@ struct WorktreeRow: View {
         }
         Button("Copy Path") { model.actions.copy(checkout.path) }
         if model.canAct {
-            let leaked = checkout.groups.filter { $0.bucket == .leaked && model.policy(for: $0) == .stop }
+            let leaked = checkout.groups.filter { $0.isLeaked && model.policy(for: $0) == .stop }
             if !leaked.isEmpty, !leaked.allSatisfy({ model.settings.keptServers.contains($0.id) }) {
                 Button("Keep Running") { withAnimation(Motion.layout) { model.keep(leaked) } }
             }
@@ -262,8 +264,10 @@ struct GroupItem: View {
             }
         } else {
             HStack(spacing: 8) {
-                if group.bucket == .leaked, saysLeaked { Text("Leaked").foregroundStyle(palette.coral) }
-                ForEach(group.ports.prefix(3), id: \.self) { port in
+                if let inUse = group.inUse { Text(inUse.label) }
+                if group.isLeaked, saysLeaked { Text("Leaked").foregroundStyle(palette.coral) }
+                // Its name needs the room when there's this much to say. The tooltip has every port.
+                ForEach(group.ports.prefix(group.inUse == nil ? 3 : 1), id: \.self) { port in
                     PortLink(port: port) { model.actions.open("http://localhost:\(port)") }
                 }
             }
@@ -301,7 +305,11 @@ struct GroupItem: View {
             lines.append("Started " + Format.ago(model.now.timeIntervalSince(group.startedAt)))
         }
         if !group.ports.isEmpty { lines.append("Listening on " + group.ports.map { "localhost:\($0)" }.joined(separator: ", ")) }
-        if group.isOrphaned { lines.append("Leaked: whatever started it has closed, so it runs until you stop it.") }
+        if let inUse = group.inUse {
+            lines.append("\(inUse.label): \(inUse.reason) Whatever started it has closed.")
+        } else if group.isOrphaned {
+            lines.append("Leaked: whatever started it has closed, so it runs until you stop it.")
+        }
         if case let .managed(managed) = policy { lines.append(managed.reason) }
         for proc in group.processes.prefix(6) {
             lines.append("\(proc.pid)  \(Format.bytes(proc.memory))  \(proc.command)")
